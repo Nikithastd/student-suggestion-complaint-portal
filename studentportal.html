@@ -492,14 +492,13 @@
         }
 
         /* ---------------- Seeding demo data ---------------- */
-        async function ensurePrincipalSeed() {
-            let users = dbGet(DB_KEYS.USERS, []);
-            if (!users.find(u => u.username.toLowerCase() === 'principal')) {
-                const salt = generateSalt();
-                const passwordHash = await hashPassword('Principal@123', salt);
-                users.push({ username: 'principal', salt, passwordHash, role: 'principal' });
-                dbSet(DB_KEYS.USERS, users);
-            }
+        async function api(url, body) {
+            const res = await fetch(url, body === undefined ? {} : {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body) });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error);
+            return data;
         }
 
         function ensurePostsSeed() {
@@ -584,21 +583,11 @@
             const password = document.getElementById('password').value;
             document.getElementById('loginError').classList.add('hidden');
 
-            const users = dbGet(DB_KEYS.USERS, []);
-            const user = users.find(u => u.username.toLowerCase() === username.toLowerCase());
-            if (!user) {
-                showAuthError('loginError', 'No account found with that username. Try Sign Up.');
-                return;
-            }
-
-            const hash = await hashPassword(password, user.salt);
-            if (hash !== user.passwordHash) {
-                showAuthError('loginError', 'Incorrect password. Please try again.');
-                return;
-            }
-
-            startSession({ username: user.username, role: user.role });
-            goToRoleDashboard(user.role);
+            try {
+                const user = await api('/api/login', { username, password });
+                startSession(user);
+                goToRoleDashboard(user.role);
+            } catch (e) { showAuthError('loginError', e.message); }
         }
 
         async function handleSignup(event) {
@@ -621,19 +610,11 @@
                 return;
             }
 
-            let users = dbGet(DB_KEYS.USERS, []);
-            if (users.find(u => u.username.toLowerCase() === username.toLowerCase())) {
-                showAuthError('signupError', 'That username is already taken.');
-                return;
-            }
-
-            const salt = generateSalt();
-            const passwordHash = await hashPassword(password, salt);
-            users.push({ username, salt, passwordHash, role: 'student' });
-            dbSet(DB_KEYS.USERS, users);
-
-            startSession({ username, role: 'student' });
-            goToRoleDashboard('student');
+            try {
+                const user = await api('/api/signup', { username, password });
+                startSession(user);
+                goToRoleDashboard(user.role);
+            } catch (e) { showAuthError('signupError', e.message); }
         }
 
         /* ---------------- Page navigation ---------------- */
@@ -647,6 +628,7 @@
         }
 
         function logout() {
+            api('/api/logout', {});
             endSession();
             hideAllPages();
             document.getElementById('loginPage').classList.remove('hidden');
@@ -667,15 +649,8 @@
 
         /* ---------------- Issue logging (feeds the Principal dashboard) ---------------- */
         function logIssue(category, details) {
-            const issues = dbGet(DB_KEYS.ISSUES, []);
-            issues.unshift(Object.assign({
-                id: 'issue-' + Date.now() + '-' + Math.random().toString(16).slice(2),
-                category,
-                student: currentUser ? currentUser.username : 'Unknown',
-                status: 'Pending',
-                timestamp: new Date().toISOString()
-            }, details));
-            dbSet(DB_KEYS.ISSUES, issues);
+            api('/api/issues', { category, ...details })
+                .catch(e => alert('Not saved: ' + e.message));
         }
 
         /* ---------------- Private chat ---------------- */
@@ -1080,7 +1055,7 @@
             renderPrincipalPage();
         }
 
-        function renderPrincipalPage() {
+        async function renderPrincipalPage() {
             const conductSummary = document.getElementById('conductSummary');
             const flagForm = document.getElementById('principalFlagForm');
 
@@ -1095,7 +1070,7 @@
             conductSummary.innerHTML = '';
             flagForm.classList.add('hidden');
 
-            const issues = dbGet(DB_KEYS.ISSUES, []);
+            const issues = await api('/api/issues');
             const posts = dbGet(DB_KEYS.POSTS, []);
             const publicAsIssues = posts.map(p => ({
                 id: 'post-' + p.id,
@@ -1299,19 +1274,15 @@
                     dbSet(DB_KEYS.POSTS, posts);
                 }
             } else {
-                let issues = dbGet(DB_KEYS.ISSUES, []);
-                const i = issues.find(i => i.id === issue.id);
-                if (i) {
-                    i.status = i.status === 'Resolved' ? 'Pending' : 'Resolved';
-                    dbSet(DB_KEYS.ISSUES, issues);
-                }
+                api('/api/issues/' + issue.id + '/toggle', {})
+                    .then(renderPrincipalPage).catch(e => alert(e.message));
+                return;
             }
             renderPrincipalPage();
         }
 
         /* ---------------- Boot ---------------- */
         window.addEventListener('DOMContentLoaded', async () => {
-            await ensurePrincipalSeed();
             ensurePostsSeed();
             restoreSession();
         });

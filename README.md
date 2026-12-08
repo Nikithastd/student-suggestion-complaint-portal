@@ -1,28 +1,14 @@
 # Student Suggestion & Complaint Portal
 
-## Description
-A web-based portal that allows students to submit suggestions
-and complaints digitally. Administrators can review and manage
-submitted requests.
+Students report issues and the principal marks them resolved.
 
-## Features
-- Student complaint submission
-- Suggestion submission
-- Admin login
-- Complaint management
-- Suggestion management
-- Database storage
+## Technologies
+HTML, CSS, JavaScript, Python, Flask, SQLite
 
-## Technologies Used
-- HTML
-- CSS
-- JavaScript
-- Python
-- Flask
-- MySQL
+## How to run
+1. pip install -r requirements.txt
+2. python app.py (set a principal password on first run)
+3. Open http://127.0.0.1:5000
 
-## How to Run
-1. Clone the repository
-2. Install required packages
-3. Configure the database
-4. Run the Flask application
+## Current limitation
+Public posts, likes and flags are still stored in the browser (localStorage).
